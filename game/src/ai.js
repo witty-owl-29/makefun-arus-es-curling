@@ -1,31 +1,49 @@
-import { HOUSE, HACK, distance } from "./config.js";
+// GOLD skip brain: reads the house, calls a shot, throws with human error.
+import { CENTRE_Y, HACK, HOUSE, clamp, dist } from "./config.js";
+import { inHouse } from "./physics.js";
 
-export function bestStone(stones, team) {
-  return stones.filter((s) => s.live && s.thrown && s.team === team)
-    .sort((a, b) => distance(a, HOUSE) - distance(b, HOUSE))[0] || null;
+function aimAt(target) {
+  return Math.atan2(target.y - HACK.y, target.x - HACK.x);
 }
-export function scoreEnd(stones) {
-  const best = [bestStone(stones, 0), bestStone(stones, 1)];
-  if (!best[0] && !best[1]) return { team: -1, points: 0, counting: [] };
-  const winner = !best[1] || (best[0] && distance(best[0], HOUSE) < distance(best[1], HOUSE)) ? 0 : 1;
-  const limit = best[1 - winner] ? distance(best[1 - winner], HOUSE) : HOUSE.rings[0] + 25;
-  const counting = stones.filter((s) => s.live && s.thrown && s.team === winner && distance(s, HOUSE) < limit && distance(s, HOUSE) <= HOUSE.rings[0] + 25);
-  return { team: counting.length ? winner : -1, points: counting.length, counting };
+
+export function nearestStone(stones, team, onlyHouse = true) {
+  const pool = stones.filter((s) => s.team === team && !s.out && (!onlyHouse || inHouse(s)));
+  if (!pool.length) return null;
+  return pool.sort((a, b) => dist(a, HOUSE) - dist(b, HOUSE))[0];
 }
-export function chooseAiShot(stones, throwsLeft, hammerTeam) {
-  const mine = bestStone(stones, 1), theirs = bestStone(stones, 0);
-  const lastStone = throwsLeft === 1 && hammerTeam === 1;
-  let call = "draw", target = { x: HOUSE.x - 8, y: HOUSE.y + 18 }, weight = 0.59;
-  if (theirs && distance(theirs, HOUSE) < 92 && (!mine || distance(theirs, HOUSE) < distance(mine, HOUSE))) {
-    call = lastStone ? "draw" : "takeout";
-    target = lastStone ? { x: HOUSE.x + 34, y: HOUSE.y - 30 } : { x: theirs.x, y: theirs.y };
-    weight = lastStone ? 0.60 : 0.88;
-  } else if (mine && distance(mine, HOUSE) < 70 && throwsLeft > 2) {
-    call = "guard"; target = { x: HOUSE.x - 226, y: HOUSE.y + 28 }; weight = 0.44;
-  } else if (theirs && distance(theirs, HOUSE) < 150) {
-    call = "freeze"; target = { x: theirs.x - 54, y: theirs.y + 8 }; weight = 0.63;
+
+// Pick draw / guard / freeze / takeout from the live house picture.
+export function chooseAiShot(state) {
+  const tealBest = nearestStone(state.stones, "teal");
+  const goldBest = nearestStone(state.stones, "gold");
+  const lastStone = state.throwIndex >= 10;
+  const jitter = () => (Math.random() - 0.5) * 0.016;
+  const wobble = (w) => clamp(w + (Math.random() - 0.5) * 0.07, 0.08, 1);
+
+  if (tealBest && (!goldBest || dist(tealBest, HOUSE) < dist(goldBest, HOUSE))) {
+    if (dist(tealBest, HOUSE) < 62 || lastStone) {
+      return { shot: "takeout", angle: aimAt(tealBest) + jitter(), weight: wobble(0.8), spin: 0.25 };
+    }
+    return { shot: "freeze", angle: aimAt({ x: tealBest.x - 44, y: tealBest.y }) + jitter(), weight: wobble(0.48), spin: -0.5 };
   }
-  const wobble = (Math.random() - 0.5) * 0.018;
-  return { call, weight: weight + (Math.random() - 0.5) * 0.035, spin: target.y > HOUSE.y ? -1 : 1,
-    angle: Math.atan2(target.y - HACK.y, target.x - HACK.x) + wobble, target };
+  if (goldBest && state.throwIndex < 6) {
+    return { shot: "guard", angle: aimAt({ x: 806, y: CENTRE_Y + (goldBest.y > CENTRE_Y ? 26 : -26) }) + jitter(), weight: wobble(0.32), spin: 0.4 };
+  }
+  const side = Math.random() < 0.5 ? -1 : 1;
+  return {
+    shot: "draw",
+    angle: aimAt({ x: HOUSE.x - 10, y: CENTRE_Y - side * 46 }) + jitter(),
+    weight: wobble(0.46),
+    spin: side * 0.75,
+  };
+}
+
+// Where a called shot wants the stone to finish (aim assist + weight zone).
+export function shotTarget(shotId, stones, team) {
+  const rival = team === "teal" ? "gold" : "teal";
+  const rivalBest = nearestStone(stones, rival);
+  if (shotId === "guard") return { x: 806, y: CENTRE_Y };
+  if (shotId === "freeze" && rivalBest) return { x: rivalBest.x - 46, y: rivalBest.y };
+  if (shotId === "takeout" && rivalBest) return { x: rivalBest.x, y: rivalBest.y };
+  return { x: HOUSE.x, y: CENTRE_Y };
 }
