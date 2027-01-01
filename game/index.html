@@ -1,5 +1,5 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,9 +7,11 @@
 <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
-<main id="stage">
-  <canvas id="rink" width="1280" height="720" aria-label="ARUS ES festival curling game"></canvas>
+<main id="wrap">
+  <canvas id="game" width="1280" height="720" aria-label="ARUS ES Festival Curling"></canvas>
+  <p id="hint">Mouse bidik &middot; A/D curl &middot; tahan SPACE weight, lepas lempar &middot; 1-4 shot &middot; SHIFT sweeping &middot; P pause &middot; H help &middot; M mute</p>
 </main>
-<script type="module" src="src/main.js"></script>
+<script src="src/logic.js"></script>
+<script src="src/main.js"></script>
 </body>
 </html>
